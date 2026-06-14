@@ -117,7 +117,7 @@ class Fun(commands.Cog, name="fun"):
                     embed = discord.Embed(
                         title="Error!",
                         description="There is something wrong with the request, please try again later",
-                        color=0xE02B2B,
+                        color=discord.Color.red(),
                     )
 
                 await interaction.response.send_message(embed=embed)
