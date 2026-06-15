@@ -188,10 +188,6 @@ class DiscordBot(commands.Bot):
         """
         if message.author == self.user or message.author.bot:
             return
-        if message.content == "ping dikesh":
-            dikesh = discord.utils.get(message.guild.members, name="_lltda_")
-            await message.channel.send(dikesh.mention * 5)
-
         await self.process_commands(message)
 
     async def on_command_completion(self, context: Context) -> None:
