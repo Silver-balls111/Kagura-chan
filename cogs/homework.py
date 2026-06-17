@@ -64,8 +64,25 @@ class Homework(commands.Cog):
         await hw_form.wait()
 
         interaction = hw_form.interaction
+
+        succ_embed = discord.Embed(
+            title="Homework Reminder", color=discord.Color.yellow()
+        )
+        succ_embed.add_field(name="Subject", value=hw_form.subject)
+        succ_embed.add_field(name="Description", value=hw_form.description)
+        succ_embed.add_field(name="Deadline", value=hw_form.date)
+
+        fail_embed = discord.Embed(
+            title="Failed to set reminder",
+            description="Invalid date time format.",
+            color=discord.Color.red(),
+        )
+        fail_embed.set_author(
+            name=interaction.user.name,
+            icon_url=interaction.user.avatar,
+        )
         await interaction.response.send_message(
-            embed=discord.Embed(title="modal sumbiinsion wokrs"),
+            embed=fail_embed,
             content=f"{hw_form.subject}|{hw_form.date}|{hw_form.description}|{hw_form.group}",
         )
 
