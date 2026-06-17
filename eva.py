@@ -6,6 +6,8 @@ import random
 import sys
 from pathlib import Path
 
+import aiosqlite
+
 # import aiosqlite
 import discord
 from discord.ext import commands, tasks
@@ -113,17 +115,15 @@ class DiscordBot(commands.Bot):
         self.bot_prefix = os.getenv("PREFIX")
         self.invite_link = os.getenv("INVITE_LINK")
 
-    # No database for now
-    # async def init_db(self) -> None:
-    #     async with aiosqlite.connect(
-    #         f"{os.path.realpath(os.path.dirname(__file__))}/database/database.db"
-    #     ) as db:
-    #         with open(
-    #             f"{os.path.realpath(os.path.dirname(__file__))}/database/schema.sql",
-    #             encoding = "utf-8"
-    #         ) as file:
-    #             await db.executescript(file.read())
-    #         await db.commit()
+    async def init_db(self) -> None:
+        async with aiosqlite.connect(
+            f"{Path(__file__).parent}/database/database.db"
+        ) as db:
+            with open(
+                f"{Path(__file__).parent}/database/schema.sql", encoding="utf-8"
+            ) as file:
+                await db.executescript(file.read())
+            await db.commit()
 
     async def load_cogs(self) -> None:
         """
@@ -168,17 +168,15 @@ class DiscordBot(commands.Bot):
             f"Running on: {platform.system()} {platform.release()} ({os.name})"
         )
         self.logger.info("-------------------")
-        # await self.init_db()
+        await self.init_db()
         await self.load_cogs()
 
         self.tree.copy_global_to(guild=GUILD_ID)
         await self.tree.sync()
         self.status_task.start()
-        # self.database = DatabaseManager(
-        #     connection=await aiosqlite.connect(
-        #         f"{os.path.realpath(os.path.dirname(__file__))}/database/database.db"
-        #     )
-        # )
+        self.database_conn = await aiosqlite.connect(
+            f"{Path(__file__).parent}/database/database.db"
+        )
 
     async def on_message(self, message: discord.Message) -> None:
         """

@@ -1,6 +1,11 @@
+import asyncio
+import re
+from datetime import datetime, timedelta
+
 import discord
-from discord import app_commands, ui
-from discord.ext import commands
+from dateutil import parser
+from discord import app_commands, ui, utils
+from discord.ext import commands, tasks
 from discord.ext.commands import Context
 
 
@@ -56,22 +61,28 @@ class HWForm(ui.Modal, title="Set Reminder For Homework"):
 class Homework(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.conn = self.bot.database_conn
+
+    # @tasks.loop(seconds=self.remaining_time.seconds())
+    # async def reminder_task(self):
+
+    # @reminder_task.before_loop
+    # async def before_reminder_task(self) -> None:
+    #     tasks = await self.conn.execute("SELECT * FROM homework ORDER BY date ASC LIMIT 1").fetchall()
+    #     if len(tasks) == 0:
+    #         self.reminder_task.cancel()
+    #         return
+    #     await self.wait_until_ready()
+    #     current = datetime.now()
+    #     self.remaining_time = current - parser.parse(tasks[0][1])
 
     @app_commands.command(name="sethomework", description="Set a reminder for homework")
     async def setHomework(self, interaction: discord.Interaction) -> None:
-        hw_form = HWForm()
-        await interaction.response.send_modal(hw_form)
-        await hw_form.wait()
+        hw = HWForm()
+        await interaction.response.send_modal(hw)
+        await hw.wait()
 
-        interaction = hw_form.interaction
-
-        succ_embed = discord.Embed(
-            title="Homework Reminder", color=discord.Color.yellow()
-        )
-        succ_embed.add_field(name="Subject", value=hw_form.subject)
-        succ_embed.add_field(name="Description", value=hw_form.description)
-        succ_embed.add_field(name="Deadline", value=hw_form.date)
-
+        interaction = hw.interaction
         fail_embed = discord.Embed(
             title="Failed to set reminder",
             description="Invalid date time format.",
@@ -81,10 +92,75 @@ class Homework(commands.Cog):
             name=interaction.user.name,
             icon_url=interaction.user.avatar,
         )
-        await interaction.response.send_message(
-            embed=fail_embed,
-            content=f"{hw_form.subject}|{hw_form.date}|{hw_form.description}|{hw_form.group}",
+        # date, time = re.split(r"\:|\/|\s", x for x in [hw.date, hw.time])
+        # date = "-".join(date)
+        # time = ':'.join(time)
+
+        try:
+            date = parser.parse(hw.date).date()
+            time = parser.parse(hw.time).time()
+            dt = datetime.combine(date, time)
+        except Exception:
+            await interaction.response.send_message(embed=fail_embed)
+            return
+
+        current = datetime.now()
+        remaining = current - dt
+        if remaining <= timedelta(0):
+            await interaction.response.send_message(embed=fail_embed)
+            return
+
+        store_dt = dt.strftime("%Y-%m-%d %H:%M:%S")
+        await self.conn.execute(
+            "INSERT INTO homework (?, ?, ?, ?)",
+            [store_dt, hw.subject, hw.group, hw.description],
         )
+
+        groupA = discord.utils.get(interaction.guild.roles, name="Group A")
+        groupB = discord.utils.get(interaction.guild.roles, name="Group A")
+        hw_channel = discord.utils.get(
+            interaction.guild.channels, name="homework-reminder"
+        )
+
+        print_dt = dt.strftime("%a %d %b %Y, %I:%M%p")
+        succ_embed = discord.Embed(
+            title="Homework Reminder", color=discord.Color.yellow()
+        )
+        succ_embed.set_author(
+            name=interaction.user.name, icon_url=interaction.user.avatar
+        )
+        succ_embed.add_field(name="Subject", value=hw.subject)
+        succ_embed.add_field(name="Description", value=hw.description)
+        succ_embed.add_field(name="Deadline", value=print_dt)
+        succ_embed.set_footer(text=f"You have ~{remaining.days} left.")
+
+        group_roles = {"A": groupA, "B": groupB}
+        ping = group_roles.get(hw.group)
+
+        content = ping.mention if ping is not None else "@everyone"
+        await hw_channel.send(embed=succ_embed, content=content)
+
+        while True:
+            tasks = await self.conn.execute(
+                "SELECT * FROM homework ORDER BY date ASC LIMIT 1"
+            ).fetchall()
+            if len(tasks) == 0:
+                break
+            current = datetime.now()
+            remaining_time = current - parser.parse(tasks[0][0])
+            await asyncio.sleep(remaining_time.seconds)
+            embed = discord.Embed(title="Deadline Reached", color=discord.Color.red())
+            embed.add_field(name="Subject", value=tasks[0][1])
+            embed.add_field(name="Description", value=tasks[0][3])
+            embed.add_field(name="Was due at", value=tasks[0][0])
+            embed.set_footer(text="Submission time is over! Hope everyone finshied it.")
+            group_roles = {"A": groupA, "B": groupB}
+            ping = group_roles.get(tasks[0][2])
+
+            content = ping.mention if ping is not None else "@everyone"
+            await hw_channel.send(embed=succ_embed, content=content)
+
+        # await self.reminder_task.start()
 
 
 async def setup(bot) -> None:
