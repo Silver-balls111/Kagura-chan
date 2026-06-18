@@ -1,13 +1,16 @@
+import datetime as dt
 import json
 import logging
 import os
 import platform
 import random
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import aiosqlite
 import discord
+from dateutil import parser
 from discord.ext import commands, tasks
 from discord.ext.commands import Context
 from dotenv import load_dotenv
@@ -140,6 +143,45 @@ class DiscordBot(commands.Bot):
                 exception = f"{type(e).__name__}: {e}"
                 self.logger.error(f"Failed to load extension {extension}\n{exception}")
 
+    @tasks.loop(time=dt.time(19, 0, 0))
+    async def hw_task(self) -> None:
+        bct = discord.utils.get(bot.guilds, name="BCT-081")
+        mine = discord.utils.get(bot.guilds, name="mine :D")
+        hw_channel = discord.utils.get(mine.channels, name="homework-reminder")
+        rows = await self.database_conn.execute(
+            "SELECT * FROM homework ORDER BY date DESC"
+        )
+
+        async with rows as cursor:
+            result = await cursor.fetchall()
+            hws = []
+            for row in result:
+                hws.append(row)
+
+        print(hws)
+        if len(hws) == 0:
+            embed = discord.Embed(
+                title="No Homeworks For Today",
+                description="Enjoy everyone!",
+                color=discord.Color.green(),
+            )
+            hw_channel.send(embed=embed)
+            return
+
+        for row in hws:
+            temp_dt = parser.parse(row[0]) - datetime.now()
+            if temp_dt <= timedelta(0):
+                continue
+            print_dt = parser.parse(row[0]).strftime("%a %d %b %Y, %I:%M%p")
+            embed = discord.Embed(
+                title="Homework Reminder", color=discord.Color.yellow()
+            )
+            embed.add_field(name="Subject", value=row[1], inline=False)
+            embed.add_field(name="Description", value=row[3], inline=False)
+            embed.add_field(name="Deadline", value=print_dt, inline=False)
+            embed.set_footer(text=f"You have ~{temp_dt.days} days left.")
+            await hw_channel.send(embed=embed)
+
     @tasks.loop(minutes=1.0)
     async def status_task(self) -> None:
         """
@@ -176,6 +218,7 @@ class DiscordBot(commands.Bot):
         self.tree.copy_global_to(guild=GUILD_ID)
         await self.tree.sync()
         self.status_task.start()
+        self.hw_task.start()
 
     async def on_message(self, message: discord.Message) -> None:
         """
