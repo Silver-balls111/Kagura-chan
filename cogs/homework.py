@@ -1,6 +1,7 @@
 import asyncio
 import re
 from datetime import datetime, timedelta
+from time import strptime
 
 import aiosqlite
 import discord
@@ -127,7 +128,7 @@ class Homework(commands.Cog):
 
         groupA = discord.utils.get(interaction.guild.roles, name="Group A")
         groupB = discord.utils.get(interaction.guild.roles, name="Group A")
-        hw_channel = discord.utils.get(
+        self.hw_channel = discord.utils.get(
             interaction.guild.channels, name="homework-reminder"
         )
 
@@ -147,7 +148,7 @@ class Homework(commands.Cog):
         ping = group_roles.get(hw.party)
 
         content = ping.mention if ping is not None else "@everyone"
-        await hw_channel.send(embed=succ_embed, content=content)
+        await self.hw_channel.send(embed=succ_embed, content=content)
 
         while True:
             rows = await self.conn.execute(
@@ -188,12 +189,50 @@ class Homework(commands.Cog):
             ping = group_roles.get(hws[0][2])
 
             content = ping.mention if ping is not None else "@everyone"
-            await hw_channel.send(embed=embed, content=content)
+            await self.hw_channel.send(embed=embed, content=content)
             await self.conn.execute(
                 "DELETE FROM homework WHERE rowid = (SELECT MIN(rowid) FROM homework)"
             )
 
         # await self.reminder_task.start()
+
+    @app_commands.command(
+        name="get-homework", description="Get the list of upcoming homewoks."
+    )
+    async def getHomework(self, interaction: discord.Interaction):
+        rows = await self.conn.execute(
+            "SELECT * FROM homework ORDER BY date DSC"  # dsc order as the hw which is closet is showed at last, less scrolling
+        )
+
+        async with rows as cursor:
+            result = await cursor.fetchall()
+            hws = []
+            for row in result:
+                hws.append(row)
+
+        print(hws)
+        if len(hws) == 0:
+            embed = discord.Embed(
+                title="No Homeworks",
+                description="Enjoy brave solider!",
+                color=discord.Color.green(),
+            )
+            self.hw_channel.send(embed=embed)
+            return
+
+        for row in hws:
+            temp_dt = parser.parse(row[0]) - datetime.now()
+            if temp_dt <= timedelta(0):
+                continue
+            print_dt = parser.parse(row[0]).strftime("%a %d %b %Y, %I:%M%p")
+            embed = discord.Embed(
+                title="Homework Reminder", color=discord.Color.yellow()
+            )
+            embed.add_field(name="Subject", value=row[1], inline=False)
+            embed.add_field(name="Description", value=row[3], inline=False)
+            embed.add_field(name="Deadline", value=print_dt, inline=False)
+            embed.set_footer(text=f"You have ~{temp_dt.days} days left.")
+            self.hw_channel.send(embed=embed)
 
 
 async def setup(bot) -> None:
