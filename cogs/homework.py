@@ -2,6 +2,7 @@ import asyncio
 import re
 from datetime import datetime, timedelta
 
+import aiosqlite
 import discord
 from dateutil import parser
 from discord import app_commands, ui, utils
@@ -20,30 +21,27 @@ class GroupDropDown(ui.Select):
         super().__init__(
             placeholder="Choose the group homework is for:",
             options=options,
+            required=False,
         )
 
 
 class HWForm(ui.Modal, title="Set Reminder For Homework"):
-    subject = ui.Label(
+    subject = discord.ui.Label(
         text="Subject",
         component=ui.TextInput(style=discord.TextStyle.short, placeholder="Ex: DSA"),
     )
-    date = ui.Label(
+    date = discord.ui.Label(
         text="Date",
-        component=ui.TextInput(
-            style=discord.TextStyle.short, placeholder="2026-12-12", row=2
-        ),
+        component=ui.TextInput(style=discord.TextStyle.short, placeholder="2026/2/14"),
     )
-    time = ui.Label(
+    time = discord.ui.Label(
         text="time",
-        component=ui.TextInput(
-            style=discord.TextStyle.short, placeholder="13:12:04", row=2
-        ),
+        component=ui.TextInput(style=discord.TextStyle.short, placeholder="13:12:04"),
     )
-    group = ui.Label(text="Group", component=GroupDropDown())
+    party = discord.ui.Label(text="Group", component=GroupDropDown())
     description = ui.Label(
         text="Description",
-        component=ui.TextInput(style=discord.TextStyle.paragraph, row=3),
+        component=ui.TextInput(style=discord.TextStyle.paragraph),
     )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -53,7 +51,7 @@ class HWForm(ui.Modal, title="Set Reminder For Homework"):
         )  # for some unknown reson str(self.subject) isn't auto sending value
         self.date = str(self.date.component.value)
         self.time = str(self.time.component.value)
-        self.group = str(self.group.component.values[0])
+        self.party = str(self.party.component.values[0])
         self.description = str(self.description.component.value)
         self.stop()
 
@@ -61,7 +59,8 @@ class HWForm(ui.Modal, title="Set Reminder For Homework"):
 class Homework(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.conn = self.bot.database_conn
+        self.conn: aiosqlite.Connection = bot.database_conn
+        print(type(self.conn))
 
     # @tasks.loop(seconds=self.remaining_time.seconds())
     # async def reminder_task(self):
@@ -75,6 +74,14 @@ class Homework(commands.Cog):
     #     await self.wait_until_ready()
     #     current = datetime.now()
     #     self.remaining_time = current - parser.parse(tasks[0][1])
+
+    @tasks.loop()
+    async def reminder_task(self, time: timedelta):
+        await asyncio.sleep(time.seconds)
+
+    @reminder_task.before_loop
+    async def before_reminder_task(self):
+        await self.bot.wait_until_ready()
 
     @app_commands.command(name="sethomework", description="Set a reminder for homework")
     async def setHomework(self, interaction: discord.Interaction) -> None:
@@ -100,20 +107,22 @@ class Homework(commands.Cog):
             date = parser.parse(hw.date).date()
             time = parser.parse(hw.time).time()
             dt = datetime.combine(date, time)
-        except Exception:
+        except Exception as e:
+            fail_embed.description = str(e)
             await interaction.response.send_message(embed=fail_embed)
             return
 
         current = datetime.now()
-        remaining = current - dt
+        remaining = dt - current
         if remaining <= timedelta(0):
+            fail_embed.description = "Cannot set reminder for past."
             await interaction.response.send_message(embed=fail_embed)
             return
 
         store_dt = dt.strftime("%Y-%m-%d %H:%M:%S")
         await self.conn.execute(
-            "INSERT INTO homework (?, ?, ?, ?)",
-            [store_dt, hw.subject, hw.group, hw.description],
+            "INSERT INTO homework VALUES (?, ?, ?, ?)",
+            [store_dt, hw.subject, hw.party, hw.description],
         )
 
         groupA = discord.utils.get(interaction.guild.roles, name="Group A")
@@ -129,36 +138,60 @@ class Homework(commands.Cog):
         succ_embed.set_author(
             name=interaction.user.name, icon_url=interaction.user.avatar
         )
-        succ_embed.add_field(name="Subject", value=hw.subject)
-        succ_embed.add_field(name="Description", value=hw.description)
-        succ_embed.add_field(name="Deadline", value=print_dt)
-        succ_embed.set_footer(text=f"You have ~{remaining.days} left.")
+        succ_embed.add_field(name="Subject", value=hw.subject, inline=False)
+        succ_embed.add_field(name="Description", value=hw.description, inline=False)
+        succ_embed.add_field(name="Deadline", value=print_dt, inline=False)
+        succ_embed.set_footer(text=f"You have ~{remaining.days} days left.")
 
         group_roles = {"A": groupA, "B": groupB}
-        ping = group_roles.get(hw.group)
+        ping = group_roles.get(hw.party)
 
         content = ping.mention if ping is not None else "@everyone"
         await hw_channel.send(embed=succ_embed, content=content)
 
         while True:
-            tasks = await self.conn.execute(
+            rows = await self.conn.execute(
                 "SELECT * FROM homework ORDER BY date ASC LIMIT 1"
-            ).fetchall()
-            if len(tasks) == 0:
-                break
+            )
+
+            async with rows as cursor:
+                result = await cursor.fetchall()
+                hws = []
+                for row in result:
+                    hws.append(row)
+
+            print(hws)
+            if len(hws) == 0:
+                return
+
             current = datetime.now()
-            remaining_time = current - parser.parse(tasks[0][0])
-            await asyncio.sleep(remaining_time.seconds)
+            remaining_time = parser.parse(hws[0][0]) - current
+
+            if remaining_time <= timedelta(0):
+                await self.conn.execute(
+                    "DELETE FROM homework WHERE rowid = (SELECT MIN(rowid) FROM homework)"
+                )
+                continue
+
+            # await asyncio.sleep(remaining_time.seconds)
+            if self.reminder_task.is_running():
+                self.reminder_task.restart(remaining_time)
+            else:
+                await self.reminder_task.start(remaining_time)
+
             embed = discord.Embed(title="Deadline Reached", color=discord.Color.red())
-            embed.add_field(name="Subject", value=tasks[0][1])
-            embed.add_field(name="Description", value=tasks[0][3])
-            embed.add_field(name="Was due at", value=tasks[0][0])
+            embed.add_field(name="Subject", value=hws[0][1], inline=False)
+            embed.add_field(name="Description", value=hws[0][3], inline=False)
+            embed.add_field(name="Was due at", value=hws[0][0], inline=False)
             embed.set_footer(text="Submission time is over! Hope everyone finshied it.")
             group_roles = {"A": groupA, "B": groupB}
-            ping = group_roles.get(tasks[0][2])
+            ping = group_roles.get(hws[0][2])
 
             content = ping.mention if ping is not None else "@everyone"
-            await hw_channel.send(embed=succ_embed, content=content)
+            await hw_channel.send(embed=embed, content=content)
+            await self.conn.execute(
+                "DELETE FROM homework WHERE rowid = (SELECT MIN(rowid) FROM homework)"
+            )
 
         # await self.reminder_task.start()
 

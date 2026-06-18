@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 
 import aiosqlite
-
-# import aiosqlite
 import discord
 from discord.ext import commands, tasks
 from discord.ext.commands import Context
@@ -111,7 +109,7 @@ class DiscordBot(commands.Bot):
         - self.bot.logger # In cogs
         """
         self.logger = logger
-        self.database = None
+        self.database_conn = None
         self.bot_prefix = os.getenv("PREFIX")
         self.invite_link = os.getenv("INVITE_LINK")
 
@@ -169,14 +167,15 @@ class DiscordBot(commands.Bot):
         )
         self.logger.info("-------------------")
         await self.init_db()
+        self.database_conn = await aiosqlite.connect(
+            f"{Path(__file__).parent}/database/database.db"
+        )
+        print(type(self.database_conn))
         await self.load_cogs()
 
         self.tree.copy_global_to(guild=GUILD_ID)
         await self.tree.sync()
         self.status_task.start()
-        self.database_conn = await aiosqlite.connect(
-            f"{Path(__file__).parent}/database/database.db"
-        )
 
     async def on_message(self, message: discord.Message) -> None:
         """
