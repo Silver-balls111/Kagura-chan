@@ -1,5 +1,4 @@
 import asyncio
-import re
 from datetime import datetime, timedelta
 from time import strptime
 
@@ -18,7 +17,6 @@ class GroupDropDown(ui.Select):
             discord.SelectOption(label="B"),
             discord.SelectOption(label="Both"),
         ]
-
         super().__init__(
             placeholder="Choose the group homework is for:",
             options=options,
@@ -39,7 +37,7 @@ class HWForm(ui.Modal, title="Set Reminder For Homework"):
         text="time",
         component=ui.TextInput(style=discord.TextStyle.short, placeholder="13:12:04"),
     )
-    party = discord.ui.Label(text="Group", component=GroupDropDown())
+    party = discord.ui.Label(text="Group", component=GroupDropDown())       #Group is reserved keyword so used party
     description = ui.Label(
         text="Description",
         component=ui.TextInput(style=discord.TextStyle.paragraph),
@@ -63,22 +61,7 @@ class Homework(commands.Cog):
         self.conn: aiosqlite.Connection = bot.database_conn
         self._sleep_task = None
 
-    # @tasks.loop(seconds=self.remaining_time.seconds())
-    # async def reminder_task(self):
-
-    # @reminder_task.before_loop
-    # async def before_reminder_task(self) -> None:
-    #     tasks = await self.conn.execute("SELECT * FROM homework ORDER BY date ASC LIMIT 1").fetchall()
-    #     if len(tasks) == 0:
-    #         self.reminder_task.cancel()
-    #         return
-    #     await self.wait_until_ready()
-    #     current = datetime.now()
-    #     self.remaining_time = current - parser.parse(tasks[0][1])
-
-    @app_commands.command(
-        name="set-homework", description="Set a reminder for homework"
-    )
+    @app_commands.command(name="set-homework", description="Set a reminder for homework")
     async def setHomework(self, interaction: discord.Interaction) -> None:
         hw = HWForm()
         await interaction.response.send_modal(hw)
@@ -94,23 +77,21 @@ class Homework(commands.Cog):
             name=interaction.user.name,
             icon_url=interaction.user.avatar,
         )
-        # date, time = re.split(r"\:|\/|\s", x for x in [hw.date, hw.time])
-        # date = "-".join(date)
-        # time = ':'.join(time)
 
         try:
             date = parser.parse(hw.date).date()
             time = parser.parse(hw.time).time()
             dt = datetime.combine(date, time)
         except Exception as e:
-            fail_embed.description = str(e)
+            exception = f"{type(e).__name__}: {e}"
+            fail_embed.description = exception
             await interaction.response.send_message(embed=fail_embed)
             return
 
         current = datetime.now()
         remaining = dt - current
         if remaining <= timedelta(0):
-            fail_embed.description = "Cannot set reminder for past."
+            fail_embed.description = "Cannot set reminder for the past."
             await interaction.response.send_message(embed=fail_embed)
             return
 
@@ -128,7 +109,7 @@ class Homework(commands.Cog):
 
         print_dt = dt.strftime("%a %d %b %Y, %I:%M%p")
         succ_embed = discord.Embed(
-            title="Homework Reminder", color=discord.Color.yellow()
+            title="Homework Reminder", color=discord.Color.green()
         )
         succ_embed.set_author(
             name=interaction.user.name, icon_url=interaction.user.avatar
@@ -143,7 +124,7 @@ class Homework(commands.Cog):
 
         content = ping.mention if ping is not None else "@everyone"
         await interaction.response.send_message(
-            content=f"Reminder set for **{hw.subject}** -due {print_dt}."
+            content="Reminder set. Checkout #homework-reminder."
         )
         await hw_channel.send(embed=succ_embed, content=content)
 

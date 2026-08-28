@@ -101,26 +101,32 @@ class Fun(commands.Cog, name="fun"):
 
     @app_commands.command(name="comic", description="Get a random comic.")
     async def comic(self, interaction: discord.Interaction):
-        async with aiohttp.ClientSession() as session:
-            async with session.get("https://c.xkcd.com/random/comic") as response:
-                if response.status == 200:
-                    html = await response.text()
-                    soup = bs4.BeautifulSoup(html, "html.parser")
-                    img_elem = soup.select("#comic img")
-                    src = "https:" + img_elem[0].get("src")
-                    title = img_elem[0].get("alt")
-                    embed = discord.Embed(
-                        title=title, url=src, color=discord.Color.green()
-                    )
-                    embed.set_image(url=src)
-                else:
-                    embed = discord.Embed(
-                        title="Error!",
-                        description="There is something wrong with the request, please try again later",
-                        color=discord.Color.red(),
-                    )
+        """
+        Get a random comic from xkcd.com
 
-                await interaction.response.send_message(embed=embed)
+        :param interaction: The app command interaction.
+        """
+        await interaction.response.defer()
+        async with aiohttp.ClientSession() as session, session.get("https://c.xkcd.com/random/comic") as response:
+            if response.status == 200:
+                html = await response.text()
+                soup = bs4.BeautifulSoup(html, "html.parser")
+                img_elem = soup.select("#comic img")
+                src = "https:" + img_elem[0].get("src", "xkcd.com/")
+                title = img_elem[0].get("alt")
+                description = img_elem[0].get("title")
+                embed = discord.Embed(
+                    title=title, description=description, url=src, color=discord.Color.green()
+                )
+                embed.set_image(url=src)
+            else:
+                embed = discord.Embed(
+                    title="Error!",
+                    description="There is something wrong with the request, please try again later",
+                    color=discord.Color.red(),
+                )
+
+            await interaction.followup.send(embed=embed)
 
     @commands.hybrid_command(name="randomfact", description="Get a random fact.")
     # @tree.command(name="randomfact", description="Get a random fact.")
@@ -130,11 +136,9 @@ class Fun(commands.Cog, name="fun"):
 
         :param context: The hybrid command context.
         """
-        # This will prevent your bot from stopping everything when doing a web request - see: https://discordpy.readthedocs.io/en/stable/faq.html#how-do-i-make-a-web-request
-        async with aiohttp.ClientSession() as session:
-            async with session.get(
-                "https://uselessfacts.jsph.pl/random.json?language=en"
-            ) as request:
+        async with aiohttp.ClientSession() as session, session.get(
+                        "https://uselessfacts.jsph.pl/random.json?language=en"
+                    ) as request:
                 if request.status == 200:
                     data = await request.json()
                     embed = discord.Embed(description=data["text"], color=0xD75BF4)

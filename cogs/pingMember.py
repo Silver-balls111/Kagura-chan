@@ -16,6 +16,8 @@ class PingMember(commands.Cog):
         member = discord.utils.get(interaction.guild.members, name=user.name)
         if member is None:
             await interaction.response.send_message(f"Couldn't find member {user.name}")
+        elif await self.bot.is_owner(member):
+            await interaction.response.send_message(f"Can't spam owner.")
         else:
             await interaction.response.send_message(member.mention * 5)
 

@@ -1,10 +1,8 @@
 import datetime as dt
-import json
 import logging
 import os
 import platform
 import random
-import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -17,7 +15,7 @@ from dotenv import load_dotenv
 
 # from database import DatabaseManager
 
-load_dotenv()
+_ = load_dotenv()
 
 intents = discord.Intents.default()
 intents.dm_messages = True
@@ -49,15 +47,15 @@ GUILD_ID = discord.Object(11322921164317917194)
 
 class LoggingFormatter(logging.Formatter):
     # Colors
-    black = "\x1b[30m"
-    red = "\x1b[31m"
-    green = "\x1b[32m"
-    yellow = "\x1b[33m"
-    blue = "\x1b[34m"
-    gray = "\x1b[38m"
+    black:str = "\x1b[30m"
+    red:str = "\x1b[31m"
+    green:str = "\x1b[32m"
+    yellow:str = "\x1b[33m"
+    blue:str = "\x1b[34m"
+    gray:str = "\x1b[38m"
     # Styles
-    reset = "\x1b[0m"
-    bold = "\x1b[1m"
+    reset:str = "\x1b[0m"
+    bold:str = "\x1b[1m"
 
     COLORS = {
         logging.DEBUG: gray + bold,
@@ -111,10 +109,10 @@ class DiscordBot(commands.Bot):
         - bot.logger # In this file
         - self.bot.logger # In cogs
         """
-        self.logger = logger
-        self.database_conn = None
-        self.bot_prefix = os.getenv("PREFIX")
-        self.invite_link = os.getenv("INVITE_LINK")
+        self.logger: logging.Logger = logger
+        self.database_conn: aiosqlite.Connection|None = None
+        self.bot_prefix: str|None = os.getenv("PREFIX")
+        self.invite_link: str|None = os.getenv("INVITE_LINK")
 
     async def init_db(self) -> None:
         async with aiosqlite.connect(
@@ -145,6 +143,9 @@ class DiscordBot(commands.Bot):
 
     @tasks.loop(time=dt.time(19, 0, 0))
     async def hw_task(self) -> None:
+        """
+        Send home-work remainder.
+        """
         bct = discord.utils.get(bot.guilds, name="BCT-081")
         mine = discord.utils.get(bot.guilds, name="mine :D")
         hw_channel = discord.utils.get(mine.channels, name="homework-reminder")
@@ -158,7 +159,6 @@ class DiscordBot(commands.Bot):
             for row in result:
                 hws.append(row)
 
-        print(hws)
         if len(hws) == 0:
             embed = discord.Embed(
                 title="No Homeworks For Today",
@@ -187,7 +187,7 @@ class DiscordBot(commands.Bot):
         """
         Setup the game status task of the bot.
         """
-        statuses = ["with you!", "with Krypton!", "with humans!"]
+        statuses = ["with you!", "with humans!"]
         await self.change_presence(activity=discord.Game(random.choice(statuses)))
 
     @status_task.before_loop
@@ -208,11 +208,11 @@ class DiscordBot(commands.Bot):
             f"Running on: {platform.system()} {platform.release()} ({os.name})"
         )
         self.logger.info("-------------------")
+
         await self.init_db()
         self.database_conn = await aiosqlite.connect(
             f"{Path(__file__).parent}/database/database.db"
         )
-        print(type(self.database_conn))
         await self.load_cogs()
 
         self.tree.copy_global_to(guild=GUILD_ID)
@@ -220,15 +220,15 @@ class DiscordBot(commands.Bot):
         self.status_task.start()
         self.hw_task.start()
 
-    async def on_message(self, message: discord.Message) -> None:
-        """
-        The code in this event is executed every time someone sends a message, with or without the prefix
+    # async def on_message(self, message: discord.Message) -> None:
+    #     """
+    #     The code in this event is executed every time someone sends a message, with or without the prefix
 
-        :param message: The message that was sent.
-        """
-        if message.author == self.user or message.author.bot:
-            return
-        await self.process_commands(message)
+    #     :param message: The message that was sent.
+    #     """
+    #     if message.author == self.user or message.author.bot:
+    #         return
+    #     await self.process_commands(message)
 
     async def on_command_completion(self, context: Context) -> None:
         """
