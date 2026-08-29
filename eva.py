@@ -1,3 +1,7 @@
+"""
+Initial template for this file was provided by Kyrpton - https://github.com/kkrypt0nn
+"""
+
 import datetime as dt
 import logging
 import os
