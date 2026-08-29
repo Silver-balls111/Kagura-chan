@@ -123,7 +123,8 @@ class DiscordBot(commands.Bot):
             async with await anyio.open_file(
                 f"{Path(__file__).parent}/database/schema.sql", encoding="utf-8"
             ) as file:
-                await db.executescript(file.read())
+                file_content: str = await file.read()
+                await db.executescript(file_content)
 
     async def load_cogs(self) -> None:
         """
@@ -231,14 +232,15 @@ class DiscordBot(commands.Bot):
 
         if message.author == self.user or message.author.bot:
             return
-        elif self.user.mentioned_in(message):
-            print(message.clean_content)
-            if message.clean_content.replace("@Kagura-chan", '').strip() in self.all_commands:
-                pass
-            else:
+
+        ctx = await self.get_context(message)
+        if ctx.valid:
+            await self.process_commands(message)
+            return
+
+        if self.user.mentioned_in(message):
+            async with message.channel.typing():
                 await ai.ai(message, self.database_conn)
-                return
-        await self.process_commands(message)
 
     async def on_command_completion(self, context: Context) -> None:
         """
