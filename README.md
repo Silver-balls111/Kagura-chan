@@ -1,9 +1,15 @@
-This a discord that speaks like kagura from Gintama anime. It has some extra feature other than just chat like
-/comic : Get a randomic comic from xkcd.com
-/fact  : Get a random fact
-/fileconverter  : convert file types 
-  supported: pdf -> docx, pptx
-           : docx -> pdf, pptx
-           : pptx -> pdf, docx
+Discord bot that has the persona of "Kagura" from Gintama anime.  
 
-/ping : Spam ping a guild member 5 times
+Ping the bot with your message to chat with it.  
+
+It has some extra feature other than just chat like  
+
+- /comic : Get a randomic comic from xkcd.com
+- /fileconverter  : convert file types 
+  supported:
+  - pdf -> docx, pptx
+  - docx -> pdf, pptx
+  - pptx -> pdf, docx
+- /ping : Spam ping a guild member 5 times
+- /set-homework: set homework reminder
+- /get-homweork: get all the pending homeworks
