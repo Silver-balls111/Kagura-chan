@@ -7,11 +7,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import aiosqlite
+import anyio
 import discord
 from dateutil import parser
 from discord.ext import commands, tasks
 from discord.ext.commands import Context
 from dotenv import load_dotenv
+
+from utils import ai
 
 # from database import DatabaseManager
 
@@ -115,14 +118,12 @@ class DiscordBot(commands.Bot):
         self.invite_link: str|None = os.getenv("INVITE_LINK")
 
     async def init_db(self) -> None:
-        async with aiosqlite.connect(
-            f"{Path(__file__).parent}/database/database.db"
-        ) as db:
-            with open(
+        db_path = Path(__file__).parent / "database/database.db"
+        async with aiosqlite.connect(db_path, isolation_level=None) as db:
+            async with await anyio.open_file(
                 f"{Path(__file__).parent}/database/schema.sql", encoding="utf-8"
             ) as file:
                 await db.executescript(file.read())
-            await db.commit()
 
     async def load_cogs(self) -> None:
         """
@@ -211,7 +212,8 @@ class DiscordBot(commands.Bot):
 
         await self.init_db()
         self.database_conn = await aiosqlite.connect(
-            f"{Path(__file__).parent}/database/database.db"
+            f"{Path(__file__).parent}/database/database.db",
+            isolation_level=None
         )
         await self.load_cogs()
 
@@ -220,15 +222,23 @@ class DiscordBot(commands.Bot):
         self.status_task.start()
         self.hw_task.start()
 
-    # async def on_message(self, message: discord.Message) -> None:
-    #     """
-    #     The code in this event is executed every time someone sends a message, with or without the prefix
+    async def on_message(self, message: discord.Message) -> None:
+        """
+        The code in this event is executed every time someone sends a message, with or without the prefix
 
-    #     :param message: The message that was sent.
-    #     """
-    #     if message.author == self.user or message.author.bot:
-    #         return
-    #     await self.process_commands(message)
+        :param message: The message that was sent.
+        """
+
+        if message.author == self.user or message.author.bot:
+            return
+        elif self.user.mentioned_in(message):
+            print(message.clean_content)
+            if message.clean_content.replace("@Kagura-chan", '').strip() in self.all_commands:
+                pass
+            else:
+                await ai.ai(message, self.database_conn)
+                return
+        await self.process_commands(message)
 
     async def on_command_completion(self, context: Context) -> None:
         """
